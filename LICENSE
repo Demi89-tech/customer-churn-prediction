@@ -1,0 +1,121 @@
+"""
+Customer Churn Prediction Project
+A beginner-friendly telecom churn model using scikit-learn.
+"""
+
+from pathlib import Path
+import pandas as pd
+from sklearn.compose import ColumnTransformer
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.impute import SimpleImputer
+from sklearn.metrics import (
+    accuracy_score,
+    classification_report,
+    confusion_matrix,
+    f1_score,
+    precision_score,
+    recall_score,
+)
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder
+
+
+def load_data() -> pd.DataFrame:
+    """Load churn dataset."""
+    data_path = Path(__file__).resolve().parents[1] / "data" / "telecom_churn_sample.csv"
+    return pd.read_csv(data_path)
+
+
+def build_model(numeric_features, categorical_features):
+    """Build preprocessing + model pipeline."""
+    numeric_transformer = Pipeline(
+        steps=[
+            ("imputer", SimpleImputer(strategy="median")),
+        ]
+    )
+
+    categorical_transformer = Pipeline(
+        steps=[
+            ("imputer", SimpleImputer(strategy="most_frequent")),
+            ("encoder", OneHotEncoder(handle_unknown="ignore")),
+        ]
+    )
+
+    preprocessor = ColumnTransformer(
+        transformers=[
+            ("num", numeric_transformer, numeric_features),
+            ("cat", categorical_transformer, categorical_features),
+        ]
+    )
+
+    model = RandomForestClassifier(
+        n_estimators=150,
+        max_depth=8,
+        random_state=42
+    )
+
+    pipeline = Pipeline(
+        steps=[
+            ("preprocessor", preprocessor),
+            ("model", model),
+        ]
+    )
+
+    return pipeline
+
+
+def main():
+    df = load_data()
+
+    target = "churn"
+    X = df.drop(columns=[target])
+    y = df[target]
+
+    categorical_features = X.select_dtypes(include=["object"]).columns.tolist()
+    numeric_features = X.select_dtypes(exclude=["object"]).columns.tolist()
+
+    X_train, X_test, y_train, y_test = train_test_split(
+        X,
+        y,
+        test_size=0.25,
+        random_state=42,
+        stratify=y,
+    )
+
+    pipeline = build_model(numeric_features, categorical_features)
+    pipeline.fit(X_train, y_train)
+
+    predictions = pipeline.predict(X_test)
+
+    print("\n=== Customer Churn Prediction Results ===")
+    print(f"Accuracy : {accuracy_score(y_test, predictions):.3f}")
+    print(f"Precision: {precision_score(y_test, predictions):.3f}")
+    print(f"Recall   : {recall_score(y_test, predictions):.3f}")
+    print(f"F1-Score : {f1_score(y_test, predictions):.3f}")
+
+    print("\nConfusion Matrix")
+    print(confusion_matrix(y_test, predictions))
+
+    print("\nClassification Report")
+    print(classification_report(y_test, predictions))
+
+    # Feature importance
+    preprocessor = pipeline.named_steps["preprocessor"]
+    model = pipeline.named_steps["model"]
+
+    feature_names = preprocessor.get_feature_names_out()
+    importances = model.feature_importances_
+
+    importance_df = (
+        pd.DataFrame({"feature": feature_names, "importance": importances})
+        .sort_values("importance", ascending=False)
+        .head(10)
+    )
+
+    print("\nTop 10 Churn Drivers")
+    print(importance_df.to_string(index=False))
+
+
+if __name__ == "__main__":
+    main()
